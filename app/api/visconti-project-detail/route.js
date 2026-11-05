@@ -21,7 +21,21 @@ export async function GET(request) {
     const q = encodeURIComponent(projectId);
     if (resource === "project") return Response.json(await supabase(`projects?id=eq.${q}&select=*`));
     if (resource === "tasks") return Response.json(await supabase(`visconti_task_board?project_id=eq.${q}&select=*&order=due_date.asc.nullslast,created_at.desc`));
-    if (resource === "external-professionals") return Response.json(await supabase(`project_external_professionals?project_id=eq.${q}&select=*&order=professional_type.asc`));
+    if (resource === "external-professionals") {
+      let professionals = await supabase(`project_external_professionals?project_id=eq.${q}&select=*&order=professional_type.asc`);
+      const requiredTypes = ["Agronomo", "Archeologo", "Geologo", "Professionista paesaggistico", "Professionista VINCA", "Relazione acustica"];
+      const existingTypes = new Set(professionals.map((item) => String(item.professional_type || "").trim().toLowerCase()));
+      const missingTypes = requiredTypes.filter((type) => !existingTypes.has(type.toLowerCase()));
+      for (const professionalType of missingTypes) {
+        await supabase("project_external_professionals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ project_id: projectId, professional_type: professionalType, assigned: false })
+        });
+      }
+      if (missingTypes.length) professionals = await supabase(`project_external_professionals?project_id=eq.${q}&select=*&order=professional_type.asc`);
+      return Response.json(professionals);
+    }
     return Response.json(await supabase(`connection_workflow_overview?project_id=eq.${q}&select=*&order=practice_code.asc`));
   } catch (error) { return Response.json({ error: error.message || "Lettura progetto non riuscita." }, { status: 500 }); }
 }
